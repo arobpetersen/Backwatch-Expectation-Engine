@@ -1,0 +1,4 @@
+date,ticker,setup_type,catalyst_type,theme,trigger_price,stop_price,regime_label,relative_volume_bucket,atr_at_setup,market_cap_bucket,notes
+2026-03-10,PLTR,range_breakout,news,defense_ai,96.0,92.0,trend_supportive,2x-3x,3.8,large,range break + followthrough watch
+2026-03-10,RDDT,first_pullback,technical_only,social_media,72.5,69.5,mixed,1.5x-2x,2.4,large,first pullback after expansion
+2026-03-11,IONQ,sympathy_move,sector_sympathy,quantum,24.0,22.8,choppy_fast,3x+,1.5,small,sympathy move with sector leader

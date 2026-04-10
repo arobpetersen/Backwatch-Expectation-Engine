@@ -1,0 +1,3 @@
+date,ticker,setup_type,catalyst_type,theme,trigger_price,stop_price,regime_label,relative_volume_bucket,atr_at_setup,market_cap_bucket,notes
+2026-03-20,NVDA,earnings_continuation,earnings,ai,118.5,113.0,trend_supportive,2x-3x,4.2,large,post earnings continuation
+2026-03-20,SMCI,multi_day_momentum,news,ai_servers,52.0,49.0,mixed,3x+,3.1,mid,momentum extension
