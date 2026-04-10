@@ -14,5 +14,6 @@ df = grouped_setup_analytics(db, group_by)
 st.dataframe(df, use_container_width=True)
 
 if not df.empty:
+    st.caption("Sample quality labels: very_thin_sample < 10, limited_sample 10-24, usable_sample 25+.")
     fig = px.bar(df, x="grp", y="median_peak_return", title=f"Median Peak Return by {group_by}")
     st.plotly_chart(fig, use_container_width=True)

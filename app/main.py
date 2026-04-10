@@ -16,8 +16,8 @@ st.markdown(
     """
 ### Quick Start
 1. Go to **Daily Intake** to import watchlist and OHLCV CSV files.
-2. Click **Recompute Outcomes** after imports.
-3. Explore **Outcome Table**, **Setup Analytics**, and **Market Behavior** pages.
+2. Click **Recompute Outcomes** after imports to rebuild outcome metrics and state snapshots.
+3. Explore **Outcome Table**, **Setup Analytics**, **Market Behavior**, **State Audit**, and **Validation and Trust** pages.
 
 Assumption: this MVP computes **long-only** outcomes from trigger and stop.
 """

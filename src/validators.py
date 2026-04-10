@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from src.config import CATALYST_TYPES, REGIME_LABELS, SETUP_TYPES
+from src.outcome_buckets import classify_outcome_bucket
 
 
 @dataclass
@@ -80,3 +81,84 @@ def validate_ohlcv_df(df: pd.DataFrame) -> ValidationResult:
         errors.append("OHLC ranges are inconsistent for some rows")
 
     return ValidationResult(not errors, errors, df)
+
+
+def validate_truth_set_df(df: pd.DataFrame) -> ValidationResult:
+    df = normalize_columns(df)
+    required = {"case_id", "ticker", "trade_date"}
+    missing = sorted(required - set(df.columns))
+    errors: list[str] = []
+    if missing:
+        return ValidationResult(False, [f"Missing required columns: {', '.join(missing)}"])
+
+    parsed_dates = pd.to_datetime(df["trade_date"], errors="coerce")
+    if parsed_dates.isna().any():
+        errors.append("Invalid date values in 'trade_date'")
+    df["trade_date"] = parsed_dates.dt.date
+
+    optional_ints = ["expected_peak_day"]
+    optional_bools = [
+        "expected_stop_hit_within_3d",
+        "expected_stop_hit_within_5d",
+        "expected_reached_1r",
+        "expected_reached_2r",
+    ]
+    optional_strings = ["expected_outcome_bucket", "expected_trade_character", "notes"]
+
+    for column in optional_ints:
+        if column not in df.columns:
+            df[column] = None
+        else:
+            df[column] = pd.to_numeric(df[column], errors="coerce")
+
+    for column in optional_bools:
+        if column not in df.columns:
+            df[column] = None
+        else:
+            df[column] = df[column].apply(_coerce_optional_bool)
+            invalid_bool = df[column].apply(lambda value: value not in (True, False, None))
+            if invalid_bool.any():
+                errors.append(f"Invalid boolean values in '{column}'")
+
+    for column in optional_strings:
+        if column not in df.columns:
+            df[column] = None
+
+    if "expected_outcome_bucket" in df.columns:
+        known_buckets = {
+            classify_outcome_bucket(
+                {
+                    "peak_return_pct": 0.0,
+                    "stop_hit": False,
+                    "days_to_peak": 1,
+                    "giveback_from_peak_pct": 0.0,
+                    "days_above_trigger": 0,
+                }
+            ),
+            "immediate_failure",
+            "quick_fail",
+            "quick_scalp",
+            "two_to_three_day_burst",
+            "sustained_multi_day",
+            "grinder",
+            "stalled_winner",
+        }
+        non_null = df["expected_outcome_bucket"].dropna()
+        bad = sorted(non_null.loc[~non_null.isin(known_buckets)].unique())
+        if bad:
+            errors.append(f"Unknown expected_outcome_bucket values: {', '.join(map(str, bad))}")
+
+    return ValidationResult(not errors, errors, df)
+
+
+def _coerce_optional_bool(value):
+    if pd.isna(value):
+        return None
+    if isinstance(value, bool):
+        return value
+    normalized = str(value).strip().lower()
+    if normalized in {"true", "t", "1", "yes", "y"}:
+        return True
+    if normalized in {"false", "f", "0", "no", "n"}:
+        return False
+    return value

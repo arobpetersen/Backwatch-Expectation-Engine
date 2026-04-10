@@ -3,6 +3,7 @@ from __future__ import annotations
 import pandas as pd
 
 from src.database import Database
+from src.semantic_definitions import classify_sample_quality
 
 
 def get_outcome_table(db: Database) -> pd.DataFrame:
@@ -41,43 +42,64 @@ def grouped_setup_analytics(db: Database, group_by: str = "setup_type") -> pd.Da
     if group_by not in allowed:
         raise ValueError("Invalid group_by")
 
-    query = f"""
-    WITH d AS (
-      SELECT w.{group_by} AS grp,
-             o10.peak_return_pct,
-             o10.close_return_pct,
-             o10.days_to_peak,
-             o10.giveback_from_peak_pct,
-             o10.reached_1r,
-             o10.reached_2r,
-             o10.gave_back_below_half_r_after_1r,
-             o10.outcome_bucket,
-             o10.stop_hit
-      FROM watchlist_entries w
-      JOIN outcome_metrics o10 ON w.entry_id = o10.entry_id AND o10.window_bars = 10
-    )
-    SELECT grp,
-      COUNT(*) AS observations,
-      AVG(CASE WHEN close_return_pct > 0 THEN 1 ELSE 0 END) AS win_rate,
-      AVG(CASE WHEN stop_hit THEN 1 ELSE 0 END) AS stop_out_rate,
-      MEDIAN(peak_return_pct) AS median_peak_return,
-      MEDIAN(close_return_pct) AS median_close_return,
-      MEDIAN(days_to_peak) AS median_days_to_peak,
-      MEDIAN(giveback_from_peak_pct) AS median_giveback,
-      AVG(CASE WHEN days_to_peak = 1 THEN 1 ELSE 0 END) AS pct_peak_day1,
-      AVG(CASE WHEN days_to_peak = 2 THEN 1 ELSE 0 END) AS pct_peak_day2,
-      AVG(CASE WHEN days_to_peak >= 3 THEN 1 ELSE 0 END) AS pct_peak_day3_plus,
-      AVG(CASE WHEN reached_1r THEN 1 ELSE 0 END) AS pct_reached_1r,
-      AVG(CASE WHEN reached_2r THEN 1 ELSE 0 END) AS pct_reached_2r,
-      AVG(CASE WHEN gave_back_below_half_r_after_1r THEN 1 ELSE 0 END) AS pct_1r_then_giveback,
-      AVG(CASE WHEN outcome_bucket IN ('two_to_three_day_burst', 'quick_scalp') THEN 1 ELSE 0 END) AS pct_quick_burst,
-      AVG(CASE WHEN outcome_bucket = 'sustained_multi_day' THEN 1 ELSE 0 END) AS pct_sustained
-    FROM d
-    GROUP BY grp
-    ORDER BY observations DESC
-    """
     with db.connect() as conn:
-        return conn.execute(query).df()
+        out = conn.execute(
+            f"""
+            WITH state_flags AS (
+              SELECT
+                entry_id,
+                CASE WHEN MAX(bar_number) < 10 THEN TRUE ELSE FALSE END AS has_partial_future_data
+              FROM entry_state_snapshots
+              GROUP BY entry_id
+            ),
+            d AS (
+              SELECT w.entry_id,
+                     w.{group_by} AS grp,
+                     w.trade_date,
+                     o10.peak_return_pct,
+                     o10.close_return_pct,
+                     o10.days_to_peak,
+                     o10.giveback_from_peak_pct,
+                     o10.reached_1r,
+                     o10.reached_2r,
+                     o10.gave_back_below_half_r_after_1r,
+                     o10.outcome_bucket,
+                     o10.stop_hit,
+                     DENSE_RANK() OVER (ORDER BY w.trade_date DESC) AS trade_day_rank,
+                     COALESCE(sf.has_partial_future_data, TRUE) AS has_partial_future_data
+              FROM watchlist_entries w
+              JOIN outcome_metrics o10 ON w.entry_id = o10.entry_id AND o10.window_bars = 10
+              LEFT JOIN state_flags sf ON w.entry_id = sf.entry_id
+            )
+            SELECT grp,
+              COUNT(*) AS observations,
+              COUNT(CASE WHEN trade_day_rank <= 20 THEN entry_id END) AS recent_observations,
+              AVG(CASE WHEN close_return_pct > 0 THEN 1 ELSE 0 END) AS win_rate,
+              AVG(CASE WHEN stop_hit THEN 1 ELSE 0 END) AS stop_out_rate,
+              MEDIAN(peak_return_pct) AS median_peak_return,
+              MEDIAN(close_return_pct) AS median_close_return,
+              MEDIAN(days_to_peak) AS median_days_to_peak,
+              MEDIAN(giveback_from_peak_pct) AS median_giveback,
+              AVG(CASE WHEN days_to_peak = 1 THEN 1 ELSE 0 END) AS pct_peak_day1,
+              AVG(CASE WHEN days_to_peak = 2 THEN 1 ELSE 0 END) AS pct_peak_day2,
+              AVG(CASE WHEN days_to_peak >= 3 THEN 1 ELSE 0 END) AS pct_peak_day3_plus,
+              AVG(CASE WHEN reached_1r THEN 1 ELSE 0 END) AS pct_reached_1r,
+              AVG(CASE WHEN reached_2r THEN 1 ELSE 0 END) AS pct_reached_2r,
+              AVG(CASE WHEN gave_back_below_half_r_after_1r THEN 1 ELSE 0 END) AS pct_1r_then_giveback,
+              AVG(CASE WHEN outcome_bucket IN ('two_to_three_day_burst', 'quick_scalp') THEN 1 ELSE 0 END) AS pct_quick_burst,
+              AVG(CASE WHEN outcome_bucket = 'sustained_multi_day' THEN 1 ELSE 0 END) AS pct_sustained,
+              AVG(CASE WHEN has_partial_future_data THEN 1 ELSE 0 END) AS pct_partial_future_data
+            FROM d
+            GROUP BY grp
+            ORDER BY observations DESC
+            """
+        ).df()
+    if not out.empty:
+        out["sample_quality"] = out["observations"].apply(lambda value: classify_sample_quality(int(value)))
+        out["partial_future_data_label"] = out["pct_partial_future_data"].apply(
+            lambda value: "partial_future_data_present" if pd.notna(value) and value > 0 else "complete_10_bar_histories_only"
+        )
+    return out
 
 
 def market_behavior_windows(db: Database) -> dict[int, pd.DataFrame]:
@@ -101,5 +123,8 @@ def market_behavior_windows(db: Database) -> dict[int, pd.DataFrame]:
         ORDER BY median_peak_return DESC
         """
         with db.connect() as conn:
-            out[window] = conn.execute(query).df()
+            frame = conn.execute(query).df()
+        if not frame.empty:
+            frame["sample_quality"] = frame["observations"].apply(lambda value: classify_sample_quality(int(value)))
+        out[window] = frame
     return out

@@ -1,0 +1,3 @@
+case_id,ticker,trade_date,expected_peak_day,expected_stop_hit_within_3d,expected_stop_hit_within_5d,expected_reached_1r,expected_reached_2r,expected_outcome_bucket,expected_trade_character,notes
+sample_a,AAPL,2026-01-05,2,false,false,true,false,quick_scalp,clean_day2_push,Example case with partial expectations filled in
+sample_b,TSLA,2026-01-08,,true,true,,,quick_fail,failed_breakout,Leave fields blank when you only want to audit a subset

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 
 def classify_outcome_bucket(metrics_10d: dict) -> str:
+    """Classify a 10-bar trade using explicit descriptive rules from the trust layer."""
     peak = metrics_10d.get("peak_return_pct")
     stop_hit = metrics_10d.get("stop_hit")
     days_to_peak = metrics_10d.get("days_to_peak")

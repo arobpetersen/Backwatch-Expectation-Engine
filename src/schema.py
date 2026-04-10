@@ -57,6 +57,43 @@ CREATE TABLE IF NOT EXISTS outcome_metrics (
     FOREIGN KEY (entry_id) REFERENCES watchlist_entries(entry_id)
 );
 
+CREATE TABLE IF NOT EXISTS entry_state_snapshots (
+    entry_id BIGINT NOT NULL,
+    bar_number INTEGER NOT NULL,
+    bar_date DATE NOT NULL,
+    open_return_pct DOUBLE,
+    high_return_pct DOUBLE,
+    low_return_pct DOUBLE,
+    close_return_pct DOUBLE,
+    peak_return_to_date_pct DOUBLE,
+    drawdown_from_peak_pct DOUBLE,
+    days_above_trigger_to_date INTEGER,
+    stop_hit_to_date BOOLEAN,
+    reached_1r_to_date BOOLEAN,
+    reached_2r_to_date BOOLEAN,
+    close_below_prior_low BOOLEAN,
+    red_close BOOLEAN,
+    first_red_close_after_peak BOOLEAN,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (entry_id, bar_number),
+    FOREIGN KEY (entry_id) REFERENCES watchlist_entries(entry_id)
+);
+
+CREATE TABLE IF NOT EXISTS truth_set_cases (
+    case_id VARCHAR PRIMARY KEY,
+    ticker VARCHAR NOT NULL,
+    trade_date DATE NOT NULL,
+    expected_peak_day INTEGER,
+    expected_stop_hit_within_3d BOOLEAN,
+    expected_stop_hit_within_5d BOOLEAN,
+    expected_reached_1r BOOLEAN,
+    expected_reached_2r BOOLEAN,
+    expected_outcome_bucket VARCHAR,
+    expected_trade_character VARCHAR,
+    notes VARCHAR,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS app_lookup_values (
     lookup_type VARCHAR NOT NULL,
     lookup_value VARCHAR NOT NULL,
